@@ -1,25 +1,21 @@
+
 package edu.sfsu.csc413.chess.engine;
 
 import edu.sfsu.csc413.chess.factory.BoardFactory;
 import edu.sfsu.csc413.chess.model.Board;
 import edu.sfsu.csc413.chess.model.Color;
 import edu.sfsu.csc413.chess.model.Move;
-
+import edu.sfsu.csc413.chess.model.Position;
+import edu.sfsu.csc413.chess.model.King;
+import edu.sfsu.csc413.chess.model.Pawn;
+import edu.sfsu.csc413.chess.model.Rook;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * One game of chess: the board, whose turn it is, and the moves played so far.
- *
- * <p>Everything outside the engine — the console view, the controller,
- * eventually an AI — talks to this class and to nothing behind it. The view
- * never applies a move to a {@link Board} directly. That single rule is what
- * will let us swap the console for a graphical UI later without changing a
- * line of the rules.
- *
- * <p>{@code Game} is built by composition: it <em>has</em> a board, a history,
- * and a side to move, and it owns all three. Nothing else holds them.
+ * One game of chess: the board, its special-move state,
+ * the move history, and the side to move.
  */
 public class Game {
 
@@ -27,32 +23,85 @@ public class Game {
 
     private final List<Move> history = new ArrayList<>();
 
+    /*
+     * State snapshots are kept separately from the public move history.
+     * This allows undo to restore metadata without changing history()'s API.
+     */
+    private final List<GameState> previousStates = new ArrayList<>();
+
     private Color sideToMove;
+
+    private CastlingRights castlingRights;
+
+    private Position enPassantTarget;
+
+    private record GameState(
+            Color sideToMove,
+            CastlingRights castlingRights,
+            Position enPassantTarget) {
+    }
 
     /**
      * Starts a game from the standard opening position.
      */
     public Game() {
-        this(BoardFactory.standard(), Color.WHITE);
+        this(
+                BoardFactory.standard(),
+                Color.WHITE,
+                CastlingRights.all(),
+                null
+        );
     }
 
     /**
-     * Starts a game from a given position — used by tests and FEN loading.
+     * Starts a game from a given board.
+     *
+     * A manually supplied board does not automatically grant castling rights.
+     * Use the four-argument constructor when loading a position with known
+     * castling and en passant state.
      */
     public Game(Board board, Color sideToMove) {
-        this.board = board;
-        this.sideToMove = sideToMove;
+        this(board, sideToMove, CastlingRights.none(), null);
     }
 
-    public Board board() { return board;}
+    /**
+     * Starts a game with complete position metadata.
+     */
+    public Game(
+            Board board,
+            Color sideToMove,
+            CastlingRights castlingRights,
+            Position enPassantTarget) {
 
-    public Color sideToMove() {return  sideToMove;}
+        if (board == null || sideToMove == null || castlingRights == null) {
+            throw new IllegalArgumentException(
+                    "Board, side to move, and castling rights cannot be null");
+        }
+
+        this.board = board;
+        this.sideToMove = sideToMove;
+        this.castlingRights = castlingRights;
+        this.enPassantTarget = enPassantTarget;
+    }
+
+    public Board board() {
+        return board;
+    }
+
+    public Color sideToMove() {
+        return sideToMove;
+    }
+
+    public CastlingRights castlingRights() {
+        return castlingRights;
+    }
+
+    public Position enPassantTarget() {
+        return enPassantTarget;
+    }
 
     /**
      * The moves played so far, oldest first.
-     *
-     * <p>Returns a copy. The list {@code Game} keeps is private, and handing it
-     * out would let any caller rewrite the game's past.
      */
     public List<Move> history() {
         return List.copyOf(history);
@@ -60,23 +109,13 @@ public class Game {
 
     /**
      * Every move the side to move may play right now.
-     *
-     * <p>At M3 "legal" means the right colour and the right geometry: every
-     * pseudo-legal move of every piece belonging to {@link #sideToMove()}. King
-     * safety arrives in M5 and tightens this method without changing its name
-     * or its callers.
      */
     public List<Move> legalMoves() {
-        return MoveGenerator.legalMoves(board,sideToMove);
+        return MoveGenerator.legalMoves(this);
     }
+
     /**
-     * Finds the legal move matching notation such as {@code "e2e4"} or
-     * {@code "e7e8q"}, if there is one.
-     *
-     * <p>Returning an {@link Optional} rather than null or an exception says
-     * plainly that "no such move" is an ordinary outcome here — the player
-     * simply typed something they cannot play — and it makes the caller deal
-     * with that case.
+     * Finds the legal move matching coordinate notation.
      */
     public Optional<Move> findLegalMove(String notation) {
         for (Move move : legalMoves()) {
@@ -90,42 +129,76 @@ public class Game {
 
     /**
      * Returns the current status of the game.
-     *
-     * @return the current game status
      */
     public GameStatus status() {
-        return MoveGenerator.status(board, sideToMove);
+        List<Move> moves = legalMoves();
+        boolean inCheck = MoveGenerator.isInCheck(board, sideToMove);
+
+        if (moves.isEmpty()) {
+            return inCheck
+                    ? GameStatus.CHECKMATE
+                    : GameStatus.STALEMATE;
+        }
+
+        return inCheck
+                ? GameStatus.CHECK
+                : GameStatus.IN_PROGRESS;
     }
 
-    /**
-     * Returns whether the game has ended.
-     *
-     * @return true if the game is over
-     */
     public boolean isGameOver() {
         return status().isGameOver();
     }
+
     /**
-     * Plays a move and passes the turn.
-     *
-     * @throws IllegalArgumentException if the move is not currently legal —
-     *         a programming error, since callers should choose from
-     *         {@link #legalMoves()}
+     * Saves the previous metadata, applies the move, and passes the turn.
+     * Updates castling rights and en passant availability as necessary.
      */
     public void play(Move move) {
         if (!legalMoves().contains(move)) {
             throw new IllegalArgumentException("Illegal move: " + move);
         }
 
+        // Save the previous game state for undo.
+        previousStates.add(
+                new GameState(sideToMove, castlingRights, enPassantTarget));
+
+        CastlingRights updatedRights = castlingRights;
+
+        // Moving a king removes both castling rights.
+        if (move.moved() instanceof King) {
+            updatedRights = updatedRights.withoutKing(sideToMove);
+        }
+
+        // Moving a rook from its original corner removes its castling right.
+        if (move.moved() instanceof Rook) {
+            updatedRights = updatedRights.withoutRookAt(move.from());
+        }
+
+        // Capturing a rook on its original corner removes its castling right.
+        if (move.captured() instanceof Rook) {
+            updatedRights = updatedRights.withoutRookAt(move.to());
+        }
+
+        // En passant is available only immediately after a pawn moves two squares.
+        Position nextEnPassantTarget = null;
+
+        if (move.moved() instanceof Pawn
+                && Math.abs(move.to().rank() - move.from().rank()) == 2) {
+            nextEnPassantTarget = new Position(
+                    move.from().file(),
+                    (move.from().rank() + move.to().rank()) / 2);
+        }
+
         board.apply(move);
         history.add(move);
+
+        castlingRights = updatedRights;
+        enPassantTarget = nextEnPassantTarget;
         sideToMove = sideToMove.opposite();
     }
+
     /**
-     * Takes back the most recent move, returning it if there was one.
-     *
-     * <p>Undo costs us almost nothing because {@link Move} already records what
-     * was captured. In Week 10 this becomes the Command pattern proper.
+     * Undoes the most recent move and restores its previous metadata.
      */
     public Optional<Move> undoLastMove() {
         if (history.isEmpty()) {
@@ -133,8 +206,15 @@ public class Game {
         }
 
         Move move = history.remove(history.size() - 1);
+
         board.undo(move);
-        sideToMove = sideToMove.opposite();
+
+        GameState previous =
+                previousStates.remove(previousStates.size() - 1);
+
+        sideToMove = previous.sideToMove();
+        castlingRights = previous.castlingRights();
+        enPassantTarget = previous.enPassantTarget();
 
         return Optional.of(move);
     }
