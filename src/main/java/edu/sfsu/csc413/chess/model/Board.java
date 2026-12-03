@@ -33,6 +33,52 @@ public class Board {
      * promoted type and the pawn's colour.
      */
     public void apply(Move move) {
+        if (move.isCastle()) {
+            Position from = move.from();
+            Position to = move.to();
+
+            // Move the king.
+            place(from, null);
+            place(to, move.moved());
+
+            // Move the rook.
+            int rank = from.rank();
+
+            if (move.specialMove() == Move.SpecialMove.KING_SIDE_CASTLE) {
+                Position rookFrom = new Position(7, rank);
+                Position rookTo = new Position(5, rank);
+
+                Piece rook = pieceAt(rookFrom);
+                place(rookFrom, null);
+                place(rookTo, rook);
+            } else {
+                Position rookFrom = new Position(0, rank);
+                Position rookTo = new Position(3, rank);
+
+                Piece rook = pieceAt(rookFrom);
+                place(rookFrom, null);
+                place(rookTo, rook);
+            }
+
+            return;
+        }
+
+        if (move.isEnPassant()) {
+            Position from = move.from();
+            Position to = move.to();
+
+            // Remove the moving pawn from its original square.
+            place(from, null);
+
+            // Remove the captured pawn from the square behind the target.
+            Position capturedSquare = new Position(to.file(), from.rank());
+            place(capturedSquare, null);
+
+            // Place the moving pawn on the target square.
+            place(to, move.moved());
+
+            return;
+        }
         place(move.from(), null);
 
         Piece piece = move.moved();
@@ -51,6 +97,52 @@ public class Board {
      * and restoring the captured piece, if any, to the destination square.
      */
     public void undo(Move move) {
+        if (move.isCastle()) {
+            Position from = move.from();
+            Position to = move.to();
+
+            // Move the king back.
+            place(to, null);
+            place(from, move.moved());
+
+            // Move the rook back.
+            int rank = from.rank();
+
+            if (move.specialMove() == Move.SpecialMove.KING_SIDE_CASTLE) {
+                Position rookFrom = new Position(5, rank);
+                Position rookTo = new Position(7, rank);
+
+                Piece rook = pieceAt(rookFrom);
+                place(rookFrom, null);
+                place(rookTo, rook);
+            } else {
+                Position rookFrom = new Position(3, rank);
+                Position rookTo = new Position(0, rank);
+
+                Piece rook = pieceAt(rookFrom);
+                place(rookFrom, null);
+                place(rookTo, rook);
+            }
+
+            return;
+        }
+
+        if (move.isEnPassant()) {
+            Position from = move.from();
+            Position to = move.to();
+
+            // Remove the moving pawn from its destination.
+            place(to, null);
+
+            // Restore the moving pawn.
+            place(from, move.moved());
+
+            // Restore the captured pawn.
+            Position capturedSquare = new Position(to.file(), from.rank());
+            place(capturedSquare, move.captured());
+
+            return;
+        }
         place(move.from(), move.moved());
         place(move.to(), move.captured());
     }

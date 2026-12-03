@@ -25,7 +25,8 @@ public record Move(
         Position to,
         Piece moved,
         Piece captured,
-        PieceType promotesTo) {
+        PieceType promotesTo,
+        SpecialMove specialMove) {
 
     /**
      * A move to an empty square.
@@ -65,6 +66,53 @@ public record Move(
 
     public boolean isPromotion() {
         return promotesTo != null;
+    }
+
+    public enum SpecialMove {
+        NORMAL,
+        KING_SIDE_CASTLE,
+        QUEEN_SIDE_CASTLE,
+        EN_PASSANT
+    }
+
+    // Preserve compatibility with existing five-argument Move construction.
+    public Move(
+            Position from,
+            Position to,
+            Piece moved,
+            Piece captured,
+            PieceType promotesTo) {
+        this(from, to, moved, captured, promotesTo, SpecialMove.NORMAL);
+    }
+
+    public boolean isCastle() {
+        return specialMove == SpecialMove.KING_SIDE_CASTLE
+                || specialMove == SpecialMove.QUEEN_SIDE_CASTLE;
+    }
+
+    public boolean isEnPassant() {
+        return specialMove == SpecialMove.EN_PASSANT;
+    }
+
+    public static Move kingSideCastle(
+            Position from, Position to, Piece king) {
+        return new Move(
+                from, to, king, null, null,
+                SpecialMove.KING_SIDE_CASTLE);
+    }
+
+    public static Move queenSideCastle(
+            Position from, Position to, Piece king) {
+        return new Move(
+                from, to, king, null, null,
+                SpecialMove.QUEEN_SIDE_CASTLE);
+    }
+
+    public static Move enPassant(
+            Position from, Position to, Piece pawn, Piece capturedPawn) {
+        return new Move(
+                from, to, pawn, capturedPawn, null,
+                SpecialMove.EN_PASSANT);
     }
 
     /**
