@@ -7,7 +7,7 @@
 | Member | GitHub Username | Responsibility |
 |---|---|---|
 | Andrew Lin | `zawaqt` | Threefold Repetition Detection |
-| Chen-Wei Fan | `waynefan20050206-png` | Fifty-Move Rule Detection |
+| Chen-Wei Fan | `Xiaomai0206` | Fifty-Move Rule Detection |
 | Hsuan-Lu Yang | `codeingn00b` | Draw Rule Interface, Game Integration, and Swing Notification |
 
 Each member is responsible for implementing, testing, documenting, and explaining their assigned part.
