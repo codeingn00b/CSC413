@@ -89,3 +89,46 @@ Add a `SpecialMove` enum with `NORMAL`, `KING_SIDE_CASTLE`, `QUEEN_SIDE_CASTLE`,
 ### How we'd know it's wrong
 
 The decision would be wrong if undoing castling failed to restore the rook, undoing en passant failed to restore the captured pawn, or undoing any move failed to restore the previous castling rights, en passant target, side to move, or move history.
+
+
+
+# M9 Design Decisions
+
+
+
+## Chen-Wei Fan — Fifty-Move Rule State and Undo
+
+
+
+### Context
+
+The fifty-move rule depends on the number of half-moves since the latest pawn
+move or capture. That value changes after every move and must return to its
+exact earlier value when a move is undone.
+
+
+
+### Options
+
+- Add a half-move counter and its undo handling directly to `Game`.
+
+- Implement the counter as an independent `DrawRule` and keep a stack of its
+  earlier values.
+
+
+
+### Decision
+
+因為職責分離，以及 Undo 需要精確還原可變狀態。
+
+`FiftyMoveRule` therefore owns the half-move clock and a stack of previous
+clock values. `Game` integration can call the shared `DrawRule` methods without
+containing the details of this rule.
+
+
+
+### How we'd know it's wrong
+
+`FiftyMoveRuleTest` checks 99 versus 100 half-moves, reset after both pawn moves
+and captures, undo after a reset, rebuilding from existing history, and undo
+after rebuilding. The full Maven run also keeps every M8 Perft count green.
