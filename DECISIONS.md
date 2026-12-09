@@ -96,7 +96,7 @@ The decision would be wrong if undoing castling failed to restore the rook, undo
 
 
 
-## Chen-Wei Fan — Fifty-Move Rule State and Undo
+### Chen-Wei Fan — Fifty-Move Rule State and Undo
 
 
 
