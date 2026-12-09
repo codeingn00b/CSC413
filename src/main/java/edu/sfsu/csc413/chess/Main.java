@@ -1,6 +1,12 @@
 package edu.sfsu.csc413.chess;
 
+import edu.sfsu.csc413.chess.engine.CastlingRights;
+import edu.sfsu.csc413.chess.engine.DrawRule;
+import edu.sfsu.csc413.chess.engine.FiftyMoveRule;
 import edu.sfsu.csc413.chess.engine.Game;
+import edu.sfsu.csc413.chess.engine.ThreefoldRepetitionRule;
+import edu.sfsu.csc413.chess.factory.BoardFactory;
+import edu.sfsu.csc413.chess.model.Color;
 import edu.sfsu.csc413.chess.view.BoardView;
 import edu.sfsu.csc413.chess.view.ConsoleView;
 import edu.sfsu.csc413.chess.view.EmojiView;
@@ -8,10 +14,24 @@ import edu.sfsu.csc413.chess.view.GameController;
 import edu.sfsu.csc413.chess.view.SwingBoardView;
 import edu.sfsu.csc413.chess.view.TerminalBoardView;
 
+import java.util.List;
+
 public final class Main {
 
     public static void main(String[] args) {
-        Game game = new Game();
+        List<DrawRule> drawRules = List.of(
+                new ThreefoldRepetitionRule(),
+                new FiftyMoveRule()
+        );
+
+        Game game = new Game(
+                BoardFactory.standard(),
+                Color.WHITE,
+                CastlingRights.all(),
+                null,
+                0,
+                drawRules
+        );
 
         String mode = args.length > 0
                 ? args[0].toLowerCase()

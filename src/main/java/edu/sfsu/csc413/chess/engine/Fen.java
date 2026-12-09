@@ -1,9 +1,10 @@
-
 package edu.sfsu.csc413.chess.engine;
 
 import edu.sfsu.csc413.chess.factory.BoardFactory;
 import edu.sfsu.csc413.chess.model.Color;
 import edu.sfsu.csc413.chess.model.Position;
+
+import java.util.List;
 
 /**
  * Loads a chess game from a Forsyth-Edwards Notation (FEN) string.
@@ -20,6 +21,18 @@ public final class Fen {
      * @return a game initialized from the FEN
      */
     public static Game load(String fen) {
+        return load(fen, List.of());
+    }
+
+    /**
+     * Loads a game from a complete six-field FEN string
+     * with the supplied draw rules.
+     *
+     * @param fen the FEN position
+     * @param drawRules the draw rules to apply to the game
+     * @return a game initialized from the FEN
+     */
+    public static Game load(String fen, List<DrawRule> drawRules) {
         if (fen == null || fen.isBlank()) {
             throw new IllegalArgumentException("FEN cannot be null or blank");
         }
@@ -64,14 +77,15 @@ public final class Fen {
                     "FEN fullmove number must be at least 1");
         }
 
-        // Game currently does not store the FEN move counters.
-        // They are validated above, while the game state stores
-        // the board, side to move, castling rights, and en passant target.
+        // Preserve the FEN halfmove clock for the fifty-move rule.
+        // The fullmove number is validated but is not stored by Game.
         return new Game(
                 board,
                 sideToMove,
                 castlingRights,
-                enPassantTarget
+                enPassantTarget,
+                halfmoveClock,
+                drawRules
         );
     }
 

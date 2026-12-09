@@ -22,7 +22,7 @@ public final class FiftyMoveRule implements DrawRule {
     private int halfmoveClock;
 
     /**
-     * Rebuilds the clock from the game's public history and clears undo state.
+     * Rebuilds the clock and undo history from the game's move history.
      */
     @Override
     public void reset(Game game) {
@@ -31,6 +31,12 @@ public final class FiftyMoveRule implements DrawRule {
         }
 
         previousClocks.clear();
+
+        if (game.history().isEmpty()) {
+            halfmoveClock = game.halfmoveClock();
+            return;
+        }
+
         halfmoveClock = 0;
 
         for (Move move : game.history()) {

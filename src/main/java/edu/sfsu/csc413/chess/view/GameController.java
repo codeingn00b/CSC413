@@ -126,6 +126,14 @@ public class GameController {
 
         if (selected.isPresent()) {
             game.play(selected.get());
+
+            // Notify the player if a draw can be claimed.
+            // A claimable draw does not automatically end the game.
+            if (!game.isGameOver()) {
+                game.claimableDrawReason().ifPresent(reason ->
+                        view.showMessage(
+                                "Draw can be claimed: " + reason));
+            }
         } else {
             view.showMessage(
                     "Not a legal move: '" + notation + "'.");

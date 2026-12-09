@@ -1,8 +1,10 @@
-
 package edu.sfsu.csc413.chess.engine;
 
 import edu.sfsu.csc413.chess.model.Color;
 import edu.sfsu.csc413.chess.model.Position;
+
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -115,5 +117,22 @@ class FenTest {
         assertThrows(IllegalArgumentException.class,
                 () -> Fen.load(
                         "8/8/8/8/8/8/8/8 w - - abc 1"));
+    }
+
+    @Test
+    void loadsHalfmoveClockAndInitializesDrawRules() {
+        FiftyMoveRule rule = new FiftyMoveRule();
+
+        Game game = Fen.load(
+                "4k3/8/8/8/8/8/8/4K3 w - - 100 1",
+                List.of(rule)
+        );
+
+        assertEquals(100, game.halfmoveClock());
+        assertEquals(100, rule.halfmoveClock());
+        assertEquals(
+                java.util.Optional.of(FiftyMoveRule.CLAIM_REASON),
+                game.claimableDrawReason()
+        );
     }
 }

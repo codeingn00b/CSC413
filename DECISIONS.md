@@ -119,7 +119,7 @@ exact earlier value when a move is undone.
 
 ### Decision
 
-因為職責分離，以及 Undo 需要精確還原可變狀態。
+Due to the separation of responsibilities and the need for precise restoration of mutable states.
 
 `FiftyMoveRule` therefore owns the half-move clock and a stack of previous
 clock values. `Game` integration can call the shared `DrawRule` methods without
@@ -132,3 +132,74 @@ containing the details of this rule.
 `FiftyMoveRuleTest` checks 99 versus 100 half-moves, reset after both pawn moves
 and captures, undo after a reset, rebuilding from existing history, and undo
 after rebuilding. The full Maven run also keeps every M8 Perft count green.
+
+### Hsuan-Lu Yang - Claimable Draw Rule Integration
+
+#### Context
+
+The chess engine needs to support multiple draw conditions, including Threefold Repetition and the Fifty-Move Rule. These rules have different detection logic and must maintain their own state as moves are played and undone. The game should also report when a draw is available without automatically ending the game, because these conditions are claimable draws.
+
+#### Options Considered
+
+1. Implement all draw detection logic directly inside the Game class.
+2. Create a separate DrawRule interface and allow Game to receive a list of draw rule implementations through dependency injection.
+
+#### Decision
+
+I chose the DrawRule strategy interface with dependency injection.
+
+The interface defines four operations:
+
+- reset(Game game): Initialize the rule for a new game.
+- onMove(Game game, Move move): Update the rule after a successful move.
+- undo(): Restore the rule's previous state after undoing a move.
+- claimableDrawReason(): Return an optional explanation when the draw condition is available.
+
+The Game class stores an immutable list of injected rules, initializes them when the game is constructed, notifies them after moves and undos, and exposes claimableDrawReason().
+
+I also chose claimable-draw behavior instead of automatically ending the game. The controller displays the available draw reason without changing the game's terminal status.
+
+#### How We Know If This Decision Is Wrong
+
+This design would be wrong if a draw rule failed to reset correctly, produced incorrect results after moves or undos, or if adding a new draw condition required modifying the Game class itself. It would also be wrong if a claimable draw automatically ended the game or prevented players from continuing.
+
+The integration tests verify rule initialization, move notification, undo notification, and retrieval of the first available draw reason.
+
+#### Author
+
+Hsuan-Lu Yang
+
+### Andrew Lin - Threefold Repetition Position Identity
+
+#### Context
+
+Threefold Repetition requires the engine to determine whether the current chess position has occurred at least three times. Comparing piece placement alone is insufficient because the side to move, castling rights, and legally available en passant captures can affect whether two positions are considered the same.
+
+#### Options Considered
+
+1. Compare only the board's piece placement.
+2. Compare the complete position identity, including piece placement, side to move, castling rights, and legally available en passant rights.
+3. Include move counters and other historical metadata in the position identity.
+
+#### Decision
+
+The implementation uses an immutable `PositionKey` containing:
+
+- Piece placement.
+- Side to move.
+- Castling rights.
+- En passant target only when a legal en passant capture is available.
+
+Half-move and full-move counters are excluded because they do not determine position identity for Threefold Repetition.
+
+`ThreefoldRepetitionRule` records each position in the current game history and tracks occurrence counts. Undo removes the most recent position from the count, preventing an abandoned move sequence from affecting a later branch.
+
+#### How We Know If This Decision Is Wrong
+
+The design would be wrong if positions with different castling rights or legally available en passant captures were treated as identical, or if undo and reset produced incorrect occurrence counts.
+
+`ThreefoldRepetitionRuleTest` verifies initial-position counting, undo and branching, reset behavior, current-position claims, unusable en passant targets, and protection against illegal moves and Perft affecting repetition history.
+
+#### Author
+
+Andrew Lin

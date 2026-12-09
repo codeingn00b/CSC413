@@ -20,7 +20,7 @@ import java.util.Optional;
 public class Game {
 
     private final Board board;
-
+    private final List<DrawRule> drawRules;
     private final List<Move> history = new ArrayList<>();
 
     /*
@@ -35,24 +35,22 @@ public class Game {
 
     private Position enPassantTarget;
 
+    private int halfmoveClock;
+
     private record GameState(
             Color sideToMove,
             CastlingRights castlingRights,
-            Position enPassantTarget) {
+            Position enPassantTarget,
+            int halfmoveClock) {
     }
 
     /**
      * Starts a game from the standard opening position.
      */
     public Game() {
-        this(
-                BoardFactory.standard(),
-                Color.WHITE,
-                CastlingRights.all(),
-                null
-        );
+        this(BoardFactory.standard(), Color.WHITE,
+                CastlingRights.all(), null, List.of());
     }
-
     /**
      * Starts a game from a given board.
      *
@@ -61,27 +59,62 @@ public class Game {
      * castling and en passant state.
      */
     public Game(Board board, Color sideToMove) {
-        this(board, sideToMove, CastlingRights.none(), null);
+        this(board, sideToMove, CastlingRights.none(), null, List.of());
     }
 
-    /**
-     * Starts a game with complete position metadata.
-     */
     public Game(
             Board board,
             Color sideToMove,
             CastlingRights castlingRights,
             Position enPassantTarget) {
+        this(board, sideToMove, castlingRights, enPassantTarget, List.of());
+    }
 
-        if (board == null || sideToMove == null || castlingRights == null) {
+    /**
+     * Starts a game with complete position metadata and injected draw rules.
+     */
+    public Game(
+            Board board,
+            Color sideToMove,
+            CastlingRights castlingRights,
+            Position enPassantTarget,
+            List<DrawRule> drawRules) {
+        this(board, sideToMove, castlingRights, enPassantTarget, 0, drawRules);
+    }
+
+    /**
+     * Starts a game with complete position metadata, a halfmove clock,
+     * and injected draw rules.
+     */
+    public Game(
+            Board board,
+            Color sideToMove,
+            CastlingRights castlingRights,
+            Position enPassantTarget,
+            int halfmoveClock,
+            List<DrawRule> drawRules) {
+
+        if (board == null || sideToMove == null
+                || castlingRights == null || drawRules == null) {
             throw new IllegalArgumentException(
-                    "Board, side to move, and castling rights cannot be null");
+                    "Board, side to move, castling rights, and draw rules cannot be null");
+        }
+
+        if (halfmoveClock < 0) {
+            throw new IllegalArgumentException(
+                    "Halfmove clock cannot be negative");
         }
 
         this.board = board;
         this.sideToMove = sideToMove;
         this.castlingRights = castlingRights;
         this.enPassantTarget = enPassantTarget;
+        this.halfmoveClock = halfmoveClock;
+        this.drawRules = List.copyOf(drawRules);
+
+        for (DrawRule rule : this.drawRules) {
+            rule.reset(this);
+        }
     }
 
     public Board board() {
@@ -99,12 +132,36 @@ public class Game {
     public Position enPassantTarget() {
         return enPassantTarget;
     }
-
+    /**
+     * Returns the number of half-moves since the last pawn move or capture.
+     */
+    public int halfmoveClock() {
+        return halfmoveClock;
+    }
     /**
      * The moves played so far, oldest first.
      */
     public List<Move> history() {
         return List.copyOf(history);
+    }
+
+    /**
+     * Returns the first available claimable draw reason.
+     *
+     * A claimable draw does not automatically end the game.
+     *
+     * @return the reason for a claimable draw, or empty if none is available
+     */
+    public Optional<String> claimableDrawReason() {
+        for (DrawRule rule : drawRules) {
+            Optional<String> reason = rule.claimableDrawReason();
+
+            if (reason.isPresent()) {
+                return reason;
+            }
+        }
+
+        return Optional.empty();
     }
 
     /**
@@ -160,7 +217,11 @@ public class Game {
 
         // Save the previous game state for undo.
         previousStates.add(
-                new GameState(sideToMove, castlingRights, enPassantTarget));
+                new GameState(
+                        sideToMove,
+                        castlingRights,
+                        enPassantTarget,
+                        halfmoveClock));
 
         CastlingRights updatedRights = castlingRights;
 
@@ -195,6 +256,17 @@ public class Game {
         castlingRights = updatedRights;
         enPassantTarget = nextEnPassantTarget;
         sideToMove = sideToMove.opposite();
+
+        // Reset the halfmove clock after a pawn move or capture.
+        if (move.moved() instanceof Pawn || move.isCapture()) {
+            halfmoveClock = 0;
+        } else {
+            halfmoveClock++;
+        }
+
+        for (DrawRule rule : drawRules) {
+            rule.onMove(this, move);
+        }
     }
 
     /**
@@ -215,7 +287,11 @@ public class Game {
         sideToMove = previous.sideToMove();
         castlingRights = previous.castlingRights();
         enPassantTarget = previous.enPassantTarget();
+        halfmoveClock = previous.halfmoveClock();
 
+        for (DrawRule rule : drawRules) {
+            rule.undo();
+        }
         return Optional.of(move);
     }
 }
